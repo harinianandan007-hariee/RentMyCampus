@@ -1,0 +1,1127 @@
+# RENTMYCAMPUS — COMPLETE FULL-STACK WEB APPLICATION
+## Google AI Studio Build Mode — Master Development Prompt
+
+Act as a senior full-stack software engineer, database architect, UI/UX designer, security engineer, QA engineer and deployment specialist.
+
+Build a complete, functional, production-quality web application called **RentMyCampus** for Mohamed Sathak A.J. College of Engineering (MSAJCE), Chennai, India.
+
+This is a real college platform, NOT a demo frontend or static prototype.
+
+Your responsibility is to build the complete application, including frontend, backend, database integration, authentication, role management, inventory, orders, rentals, printing, notifications, realtime updates, security and deployment.
+
+**STRICT RULE: NO MOCK DATA ANYWHERE EXCEPT THE EXPLICITLY PERMITTED SIMULATED PAYMENT SYSTEM.**
+
+Do not stop after generating the homepage or dashboard designs. Build working functionality.
+
+---
+
+# 1. TECHNOLOGY REQUIREMENTS
+
+Use the following stack:
+
+- React
+- TypeScript
+- Vite or the most suitable supported React application structure
+- Tailwind CSS
+- Lucide icons
+- Supabase PostgreSQL as the ONLY application database
+- Supabase Auth
+- Supabase Storage
+- Supabase Realtime
+- Secure server-side API functions for privileged operations
+- Zod or equivalent validation
+- Responsive web design
+
+Use a maintainable component-based architecture.
+
+Use the Google AI Studio-supported project and deployment environment, but do not replace Supabase with Firebase or another database.
+
+If Google AI Studio provides a built-in deployment path, prepare the project for that path. Keep the application portable to other hosting providers.
+
+Do not use Gemini API calls for ordinary database CRUD operations. Use Supabase for actual application data.
+
+---
+
+# 2. ABSOLUTE NO-MOCK-DATA RULE
+
+This is mandatory.
+
+Never use:
+
+- Hardcoded sample users.
+- Fake products.
+- Fake stock quantities.
+- Fake product prices.
+- Dummy orders.
+- Fake rental records.
+- Artificial dashboard statistics.
+- Static arrays as a replacement for database records.
+- Mock APIs.
+- localStorage as the primary database.
+- Fake notifications.
+- Fake seller submissions.
+- Fake volunteer records.
+
+All actual application data must come from Supabase.
+
+Every create, read, update and delete operation must work with the real database.
+
+If there is no data, show a proper empty state.
+
+If the database is disconnected, show a clear error.
+
+Never silently fall back to mock data.
+
+The only permitted simulated feature is the clearly labelled demo UPI payment flow described later.
+
+---
+
+# 3. DATABASE — CREATE THE COMPLETE BACKEND
+
+Use the connected Supabase project.
+
+Inspect the existing project before modifying it.
+
+Create all required database migrations, tables, relationships, constraints, indexes, triggers, database functions and RLS policies.
+
+Required database modules include:
+
+**Authentication and users**
+- profiles
+- role_requests
+- account_approvals
+- user_status_history
+
+**Catalogue**
+- categories
+- products
+- product_images
+- product_prices
+- combo_kits
+- combo_kit_items
+
+**Inventory**
+- inventory_items
+- physical_assets
+- consumable_stock
+- stock_movements
+- stock_reservations
+- asset_availability
+- inventory_purchase_records
+
+**Buyer**
+- carts
+- cart_items
+- wishlists
+- stock_notifications
+- reviews
+
+**Orders and rentals**
+- orders
+- order_items
+- order_status_history
+- rental_bookings
+- rental_asset_allocations
+- rental_returns
+- rental_inspections
+- deposit_transactions
+- disputes
+
+**Payments**
+- payment_records
+- invoices
+- invoice_items
+
+**Seller**
+- seller_profiles
+- seller_submissions
+- seller_submission_images
+- seller_purchase_records
+
+**Printing**
+- print_requests
+- print_files
+- print_request_items
+- binding_requests
+
+**Volunteers**
+- volunteer_profiles
+- volunteer_applications
+- delivery_assignments
+- delivery_status_history
+- delivery_confirmations
+
+**Communication and administration**
+- notifications
+- announcements
+- announcement_reads
+- audit_logs
+- system_settings
+
+Add further tables when needed for correct functionality.
+
+Use proper foreign keys, validation constraints, unique constraints and indexes.
+
+Implement atomic transactions for checkout, inventory reservation, asset allocation and other financial or stock-sensitive operations.
+
+Do not destructively reset an existing database.
+
+---
+
+# 4. AUTHENTICATION AND ROLE MANAGEMENT
+
+There are FOUR separate portals:
+
+1. Buyer
+2. Seller
+3. Admin
+4. Volunteer
+
+Implement secure authentication using Supabase Auth.
+
+Email verification is required during registration only. Subsequent logins must use the normal login method, not require a magic link every time.
+
+## FIRST ADMIN — MOST IMPORTANT
+
+The first authorised account created during the initial setup must become the Super Admin.
+
+Implement a secure one-time initial setup process.
+
+Requirements:
+
+- First account must verify email.
+- Initial setup must be protected by a private one-time setup secret.
+- Assign Super Admin role using a trusted server-side database function.
+- Use atomic locking to prevent two simultaneous first-admin registrations.
+- Disable initial setup permanently after the first Super Admin is created.
+- Never allow public users to claim Admin privileges.
+- Never trust frontend-submitted role values.
+- Never allow users to modify their own role.
+
+Do not make the first random public visitor an Admin. The first account must be created through the authorised owner-only setup flow.
+
+## ADDITIONAL ADMIN APPROVAL
+
+After the first Super Admin:
+
+- Other users may request Admin access.
+- Save their requests in the database.
+- Keep them as non-admin users until approved.
+- Only an existing authorised Admin can approve or reject.
+- Record the approving Admin and timestamp.
+- Notify the applicant about the decision.
+
+## VOLUNTEER APPROVAL
+
+- Users can apply to become Volunteers.
+- Applications must be saved in the database.
+- Admin approval is mandatory.
+- Pending applicants cannot access the Volunteer dashboard.
+- Only approved active Volunteers can receive delivery assignments.
+- Admin can reject, suspend or reactivate volunteers.
+
+## SELLER REGISTRATION
+
+- Sellers can register.
+- Verify their email.
+- Sellers can submit equipment to RentMyCampus.
+- Admin must review submissions.
+- Sellers cannot directly publish products.
+- Sellers cannot edit RentMyCampus inventory or prices.
+
+## BUYER REGISTRATION
+
+- Students can register with their details and college email.
+- Verify their email.
+- Buyers can browse, rent, purchase stationery and request printing services.
+
+Implement secure sessions, protected routes, password reset, logout and role-based access control.
+
+---
+
+# 5. BUYER PORTAL
+
+Create a complete student-facing portal.
+
+Features:
+
+- Buyer dashboard.
+- Product catalogue.
+- Search and filters.
+- Category navigation.
+- Product details.
+- Product images.
+- Actual availability.
+- Actual database prices.
+- Shopping cart.
+- Wishlist.
+- Rental booking.
+- Purchase checkout.
+- My Orders.
+- Rental history.
+- Deposit tracking.
+- Invoice downloads.
+- Printing requests.
+- Notifications.
+- Campus announcements.
+
+All information must be fetched from Supabase.
+
+## RENTAL SYSTEM
+
+Rentals are charged per day.
+
+Allow buyers to select:
+
+- Product.
+- Rental start date.
+- Return date.
+- Quantity where applicable.
+
+Calculate:
+
+- Number of rental days.
+- Actual daily rental price.
+- Rental charge.
+- Security deposit.
+- Final payable amount.
+
+Prices must be calculated and validated on the server using database values.
+
+Prevent double booking, overlapping asset allocation, unavailable stock and invalid dates.
+
+## SECURITY DEPOSIT
+
+- Admin-configured deposit.
+- Show deposit separately from rental charges.
+- Save deposit records in PostgreSQL.
+- Track deposit status.
+- Allow Admin to inspect returned equipment.
+- Admin can approve full refund or valid deductions.
+- Deductions must not exceed the original deposit.
+- Maintain a transaction history.
+
+## ORDERS
+
+Implement:
+
+- Cart.
+- Checkout.
+- Order creation.
+- Order history.
+- Order tracking.
+- Cancellation requests.
+- Modification requests.
+- Order status history.
+- Invoice access.
+
+All order operations must update actual database records.
+
+---
+
+# 6. OFFICIAL RENTMYCAMPUS PRODUCT CATALOGUE
+
+Use the official product catalogue and seed files supplied with the project as the source of truth.
+
+Preserve the original product names, categories, classifications and 10 official combo kits.
+
+Do not invent products, prices, stock quantities or combo-kit components.
+
+Build the following sections using the supplied official items:
+
+1. Engineering Graphics and Drawing Equipment.
+2. Graph Papers.
+3. Calculators.
+4. Engineering and Laboratory Equipment.
+5. Arduino and IoT.
+6. Electronics and ECE Components.
+7. Robotics and Project Kits.
+8. Electronics Tools.
+9. Notebooks and Academic Supplies.
+10. Writing Supplies.
+11. Mathematical and Drawing Supplies.
+12. Paper and Printing Supplies.
+13. Files and Folders.
+14. Office Supplies.
+15. Art and Craft Supplies.
+16. Exam Essentials.
+17. Official Combo Kits.
+
+Examples of equipment and components to preserve when present in the official catalogue:
+
+- Drawing boards.
+- Mini drafters.
+- Compass and divider.
+- Set squares.
+- Protractors.
+- Drawing sheets.
+- Graph sheets.
+- Scientific calculators.
+- Digital multimeters.
+- Arduino boards.
+- Microcontrollers.
+- Sensors.
+- Breadboards.
+- Jumper wires.
+- Resistors.
+- Capacitors.
+- Diodes.
+- LEDs.
+- Transistors.
+- Integrated circuits.
+- IC sockets.
+- Relays.
+- Motor drivers.
+- Motors.
+- Robotics kits.
+- Soldering tools.
+- Record notebooks.
+- A4 and A3 sheets.
+- Pens and pencils.
+- Geometry boxes.
+- Files and folders.
+- Glue and office supplies.
+
+Do not invent missing details.
+
+Preserve all 10 official combo kits and their actual component relationships.
+
+Items with unclear classifications must remain pending Admin classification.
+
+## OWNERSHIP RULE
+
+RentMyCampus owns the inventory.
+
+This is NOT a peer-to-peer rental marketplace.
+
+Students and suppliers submit equipment to RentMyCampus. RentMyCampus physically inspects and purchases accepted equipment.
+
+Only after the purchase is confirmed does the equipment become RentMyCampus inventory.
+
+Stationery and consumables are purchased wholesale by RentMyCampus.
+
+---
+
+# 7. ADMIN PORTAL — COMPLETE CONTROL CENTRE
+
+Create a professional Admin dashboard connected to actual database records.
+
+Show real metrics:
+
+- Registered users.
+- Buyers.
+- Pending Admin requests.
+- Pending Volunteer applications.
+- Seller submissions.
+- Total products.
+- Available stock.
+- Low-stock items.
+- Out-of-stock items.
+- Active rentals.
+- Overdue rentals.
+- Orders.
+- Pending orders.
+- Completed orders.
+- Printing requests.
+- Delivery assignments.
+- Payment records.
+- Deposit records.
+
+Never use fake statistics.
+
+## USER MANAGEMENT
+
+Admin can:
+
+- View users.
+- Search and filter.
+- View profiles.
+- Approve/reject Admin requests.
+- Approve/reject Volunteer applications.
+- Review Sellers.
+- Suspend accounts.
+- Reactivate accounts.
+- View authorised activity history.
+
+## PRODUCT MANAGEMENT
+
+Admin can:
+
+- Add products.
+- Edit products.
+- Archive products.
+- Change names and descriptions.
+- Change categories.
+- Upload product images.
+- Change classifications.
+- Activate/deactivate products.
+- Configure rental eligibility.
+- Configure purchase availability.
+- Configure daily rental price.
+- Configure purchase price.
+- Configure security deposit.
+
+## STOCK MANAGEMENT — FULLY EDITABLE
+
+Admin must be able to manage actual inventory.
+
+For each product:
+
+- Add stock.
+- Reduce stock.
+- Adjust stock.
+- Set reorder level.
+- View available stock.
+- View reserved stock.
+- View damaged stock.
+- View unavailable stock.
+- View total stock.
+- View stock movement history.
+- Record restocking.
+- Record adjustment reasons.
+- Mark low stock.
+- Mark out of stock.
+
+All changes must be persisted in PostgreSQL.
+
+Use transaction-safe stock movements.
+
+Never allow stock adjustments to silently overwrite active reservations.
+
+Track individual physical rental assets using unique IDs when required.
+
+Maintain quantity-based inventory for stationery and consumables.
+
+## PRICE MANAGEMENT — FULLY EDITABLE
+
+Admin can update:
+
+- Daily rental price.
+- Purchase price.
+- Security deposit.
+- Printing price.
+- Binding price.
+- Stationery price.
+- Combo-kit price.
+
+Store price history and effective dates.
+
+All prices displayed to buyers must come from the database.
+
+Backend checkout must always revalidate prices.
+
+## DATA MANAGEMENT AND EXPORTS
+
+Create spreadsheet-style Admin tables with:
+
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Editable fields where permitted.
+- Bulk actions with confirmation.
+- Excel export.
+- CSV export.
+
+Separate exports for:
+
+- Registered users.
+- Products.
+- Inventory.
+- Stock movements.
+- Orders.
+- Rentals.
+- Payments.
+- Deposits.
+- Seller submissions.
+- Volunteer applications.
+- Printing requests.
+- Deliveries.
+
+Exports must contain real database records.
+
+## OTHER ADMIN MODULES
+
+Create complete modules for:
+
+- Order management.
+- Rental management.
+- Return and collection management.
+- Deposit inspections and refunds.
+- Seller submission review.
+- Seller purchase records.
+- Printing and binding management.
+- Stationery management.
+- Volunteer management.
+- Delivery assignment.
+- Campus announcements.
+- Audit logs.
+
+Every Admin action must be permission-checked and recorded.
+
+---
+
+# 8. SELLER PORTAL
+
+Build a separate Seller dashboard.
+
+Features:
+
+- Seller registration.
+- Seller profile.
+- Equipment submission.
+- Product name.
+- Category.
+- Description.
+- Condition.
+- Quantity.
+- Expected selling price.
+- Image uploads.
+- Supporting details.
+- Submission history.
+- Review status.
+- Purchase status.
+- Notifications.
+
+Possible statuses:
+
+- Pending Review.
+- Approved for Inspection.
+- Rejected.
+- Purchase Accepted.
+- Purchase Completed.
+
+Seller submissions must not automatically enter inventory.
+
+Only confirmed RentMyCampus purchases become stock.
+
+---
+
+# 9. VOLUNTEER PORTAL
+
+Only Admin-approved Volunteers can access this portal.
+
+Features:
+
+- Volunteer dashboard.
+- Profile.
+- Assigned deliveries.
+- Pickup details.
+- Classroom destination.
+- Delivery status.
+- Delivery history.
+- Delivery confirmation.
+- Issue reporting.
+
+Delivery statuses:
+
+- Assigned.
+- Accepted.
+- Picked Up.
+- Out for Delivery.
+- Delivered.
+- Failed / Issue Reported.
+- Reassigned.
+
+Save all changes in the database.
+
+Notify the buyer and Admin about delivery progress.
+
+Volunteers must only see information required for their assigned deliveries.
+
+---
+
+# 10. PRINTING AND BINDING
+
+Build a working printing service.
+
+Buyers can:
+
+- Upload PDF files.
+- Select page ranges.
+- Select copies.
+- Select black-and-white or colour where supported.
+- Select single-sided or double-sided printing where supported.
+- Select paper size.
+- Request lab record printing.
+- Request binding.
+- Add instructions.
+- Select classroom delivery or takeaway.
+- View calculated prices.
+- Track request status.
+
+Use private Supabase Storage.
+
+Enforce file type, size and ownership restrictions.
+
+Admin can review, process and update requests.
+
+Do not expose private PDF files publicly.
+
+---
+
+# 11. STATIONERY SHOP
+
+Create a dedicated stationery shop.
+
+Use the official stationery catalogue.
+
+RentMyCampus owns all stationery inventory.
+
+Features:
+
+- Product browsing.
+- Search.
+- Filters.
+- Actual stock availability.
+- Actual prices.
+- Cart.
+- Checkout.
+- Orders.
+- Tracking.
+
+Update stock atomically after successful order creation.
+
+---
+
+# 12. DELIVERY
+
+Support:
+
+1. Classroom delivery.
+2. Takeaway / self-collection.
+
+Delivery charge is always ₹0 — FREE DELIVERY.
+
+Use approved Volunteers for deliveries.
+
+Do not add delivery/pickup time-slot booking.
+
+Save delivery details in the database.
+
+---
+
+# 13. PAYMENT — ONLY PERMITTED SIMULATION
+
+The ONLY mock feature permitted is the payment demonstration.
+
+Implement:
+
+**Paid (Demo) — Simulated UPI Payment**
+
+Rules:
+
+- No actual payment gateway.
+- No real money transfer.
+- Never collect UPI PINs, OTPs or banking passwords.
+- Simulate a successful demo payment.
+- Clearly label it as a demo transaction.
+- Save the payment record in the real Supabase database.
+- Link the payment to the actual order.
+- Record amount, timestamp and demo status.
+- Generate invoices from actual order records.
+
+Never describe simulated payment as actual money received.
+
+Everything apart from this payment simulation must be real and database-backed.
+
+---
+
+# 14. INVOICES
+
+Generate downloadable professional invoices.
+
+Include:
+
+- RentMyCampus branding.
+- Unique invoice number.
+- Order ID.
+- Buyer information.
+- Products.
+- Quantities.
+- Rental duration.
+- Rental charges.
+- Purchase amounts.
+- Security deposit separately.
+- Payment status.
+- Demo payment disclosure.
+- Free delivery charge.
+- Total amount.
+
+Save invoice records in the database.
+
+Buyers can access their own invoices.
+
+Admin can access authorised invoice records.
+
+Invoices must not be editable by buyers.
+
+---
+
+# 15. REALTIME UPDATES — MANDATORY
+
+Configure actual Supabase Realtime subscriptions.
+
+Enable the necessary database publications.
+
+Realtime updates must cover:
+
+- Product stock.
+- Product prices.
+- Product availability.
+- New orders.
+- Order status.
+- Rental status.
+- Returns.
+- Deposit status.
+- Seller submission status.
+- Admin approval decisions.
+- Volunteer applications.
+- Delivery assignments.
+- Delivery progress.
+- Printing status.
+- Notifications.
+- Announcements.
+
+When Admin updates stock or prices, the buyer catalogue must update automatically where applicable.
+
+When stock is reserved, other buyers must see updated availability.
+
+Use proper subscription cleanup and prevent duplicate listeners.
+
+Respect RLS and private data permissions.
+
+Do not merely connect Supabase and claim realtime is enabled. Test actual events.
+
+---
+
+# 16. NOTIFICATIONS AND ANNOUNCEMENTS
+
+Implement a real database-backed notification centre.
+
+Notify users about:
+
+- Registration verification.
+- Account approval/rejection.
+- Orders.
+- Demo payments.
+- Order status.
+- Rental due dates.
+- Overdue rentals.
+- Deposits.
+- Seller submissions.
+- Volunteer applications.
+- Delivery assignments.
+- Delivery progress.
+- Printing completion.
+- Stock availability.
+
+Include read/unread states and realtime updates.
+
+Implement Notify Me When Available.
+
+When actual available stock becomes positive, notify subscribed buyers.
+
+Prevent duplicate notifications.
+
+Admin can publish announcements for all users or selected roles.
+
+---
+
+# 17. REQUIRED ENHANCEMENTS
+
+Include:
+
+1. Order Cancellation and Modification.
+2. Rental Return and Collection Management.
+3. Notify Me When Available.
+4. Campus Announcements.
+
+Do not introduce:
+
+- Delivery/pickup time-slot booking.
+- Unnecessary separate cancellation/refund/adjustment record systems.
+
+Use the existing order, payment, deposit and invoice records as the source of truth.
+
+---
+
+# 18. DESIGN — EMERALD FOREST
+
+Use the official RentMyCampus brand.
+
+Brand name: RentMyCampus
+
+Tagline: Your Campus. One Platform.
+
+Use the official logo if available in project files.
+
+Colours:
+
+- Forest Green: #123B2A
+- Deep Green: #174B36
+- Green: #1E5B40
+- Mint: #B7E4C7
+- Light Mint: #D8F3E4
+- Background: #F7FAF8
+- White: #FFFFFF
+- Text: #1B2B23
+- Secondary Text: #52645A
+
+Typography:
+
+- Poppins for headings.
+- Inter for body text.
+
+Design style:
+
+- Premium.
+- Modern.
+- Clean.
+- Professional.
+- Student-friendly.
+- Minimal.
+- Spacious.
+
+Include subtle animations, smooth hover effects, soft shadows, refined cards, clean tables, elegant navigation, attractive product cards, responsive layouts and loading skeletons.
+
+Avoid excessive gradients, excessive glass effects, pink styling, clutter and generic AI-generated dashboard designs.
+
+Create separate polished experiences for Buyer, Seller, Admin and Volunteer.
+
+The entire application must work on desktop, tablet and mobile browsers.
+
+---
+
+# 19. SECURITY
+
+Implement:
+
+- RLS on all relevant tables.
+- Server-side authorization.
+- Secure privileged functions.
+- Protected routes.
+- Input validation.
+- File upload restrictions.
+- Secure storage policies.
+- Audit logging.
+- Rate limiting where supported.
+- Protection against privilege escalation.
+- Protection against unauthorized record access.
+- Safe database queries.
+- Secure environment variables.
+
+Buyers can access only their own private records.
+
+Sellers can access only their own submissions.
+
+Volunteers can access only their assigned deliveries.
+
+Admin access must be verified on the server.
+
+Users must never change their own role, stock, prices, payment records or deposit records.
+
+Never expose the Supabase service-role key in frontend code.
+
+---
+
+# 20. DATABASE CONNECTION AND IMPLEMENTATION
+
+First inspect the available Google AI Studio project environment and the connected Supabase configuration.
+
+Use the existing Supabase project if supplied.
+
+Create migrations and apply them only when the available tools and credentials support it.
+
+If direct database access is unavailable:
+
+- Do not claim migrations were applied.
+- Do not pretend the database is connected.
+- Do not create fake records to simulate success.
+- Prepare the complete migration files.
+- Identify the exact missing connection or approval.
+- Ask only for the specific missing requirement.
+
+Required configuration may include:
+
+- Supabase Project URL.
+- Supabase publishable/anon key.
+- Server-side secrets for privileged operations.
+
+Never request a service-role key for frontend use.
+
+Do not switch to Firebase as a workaround.
+
+Do not delete existing database data.
+
+---
+
+# 21. TESTING
+
+Test all major workflows.
+
+Authentication:
+- Initial Super Admin setup.
+- Additional Admin approval.
+- Volunteer approval.
+- Seller registration.
+- Buyer registration.
+- Login and logout.
+- Protected routes.
+
+Database:
+- Real CRUD operations.
+- RLS.
+- Relationships.
+- Realtime events.
+
+Inventory:
+- Admin stock editing.
+- Admin price editing.
+- Reservations.
+- Stock release.
+- Out-of-stock handling.
+- Notifications.
+
+Orders:
+- Cart.
+- Checkout.
+- Demo payment.
+- Invoice.
+- Cancellation.
+- Modification.
+
+Rentals:
+- Daily calculation.
+- Deposits.
+- Asset allocation.
+- Return inspection.
+- Refund/deduction.
+
+Printing:
+- PDF upload.
+- Secure file access.
+- Price calculation.
+- Admin processing.
+
+Volunteers:
+- Approval.
+- Assignment.
+- Delivery updates.
+
+Admin:
+- Dashboard.
+- Product management.
+- Stock and price management.
+- User approvals.
+- Exports.
+- Audit logs.
+
+Fix errors before claiming completion.
+
+Do not use fake data to make tests appear successful.
+
+---
+
+# 22. DEPLOYMENT
+
+Prepare the complete website for deployment.
+
+Verify:
+
+- Production build.
+- Supabase connection.
+- Authentication.
+- Protected routes.
+- Database operations.
+- Storage.
+- Realtime.
+- RLS.
+- Responsive layouts.
+- Environment variables.
+
+Use the supported Google AI Studio deployment workflow or another suitable deployment target.
+
+Provide the actual public URL only after deployment succeeds.
+
+A local preview is not a production deployment.
+
+---
+
+# 23. WORKING INSTRUCTIONS
+
+Work independently.
+
+First inspect all supplied files and the existing project.
+
+Use the official RentMyCampus catalogue and any provided SQL/schema files as the source of truth.
+
+Build the application in logical stages:
+
+1. Architecture and database.
+2. Authentication and permissions.
+3. Buyer portal.
+4. Seller portal.
+5. Admin portal.
+6. Volunteer portal.
+7. Inventory and orders.
+8. Rentals and deposits.
+9. Printing and stationery.
+10. Realtime and notifications.
+11. Security testing.
+12. Deployment.
+
+Do not stop after creating a visual prototype.
+
+Do not leave non-functional buttons.
+
+Do not ask me to manually write code or SQL.
+
+If an operation requires credentials or owner approval, clearly identify the exact missing step instead of pretending it succeeded.
+
+Do not waste time creating fake dashboards or sample inventory.
+
+---
+
+# FINAL ACCEPTANCE REQUIREMENTS
+
+The project is complete only when:
+
+- All four portals function.
+- First authorised Admin setup works securely.
+- Additional Admin accounts require existing Admin approval.
+- Volunteer accounts require Admin approval.
+- Buyer registration and login work.
+- Seller submissions work.
+- Actual Supabase PostgreSQL is connected.
+- Real user information is saved.
+- Official product catalogue is preserved.
+- Admin can edit stock and prices.
+- Rental calculations work.
+- Double booking is prevented.
+- Orders and checkout work.
+- Demo payment is clearly labelled and stored in the real database.
+- Invoices work.
+- Printing and binding work.
+- Stationery purchases work.
+- Volunteer deliveries work.
+- Notifications and announcements work.
+- Supabase Realtime works.
+- Excel exports contain actual records.
+- RLS and security are tested.
+- Deployment succeeds.
+
+At completion, provide an honest report showing:
+
+1. Features actually completed.
+2. Database connection status.
+3. Migrations actually applied.
+4. Tables created.
+5. Authentication status.
+6. Admin and Volunteer approval status.
+7. Realtime test results.
+8. RLS/security test results.
+9. Deployment status and public URL.
+10. Any remaining owner action.
+
+**Build RentMyCampus as a complete, secure, real-time college platform. Use real database records for every feature except the explicitly permitted simulated payment. Never substitute fake functionality for a working feature.**

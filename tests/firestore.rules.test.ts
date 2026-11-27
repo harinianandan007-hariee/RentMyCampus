@@ -1,0 +1,103 @@
+/**
+ * RentMyCampus — Firestore Security Rules Verification Specification (Dirty Dozen)
+ * Run against Firebase Local Emulator Suite when available or inspect invariants in security_spec.md.
+ */
+
+export const DIRTY_DOZEN_CASES = [
+  {
+    id: 1,
+    name: 'Self-Role Escalation',
+    path: '/users/buyer_1',
+    operation: 'update',
+    payload: { role: 'super_admin', status: 'active' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Shadow Admin Creation',
+    path: '/admins/buyer_1',
+    operation: 'create',
+    payload: { uid: 'buyer_1', email: 'buyer@msajce-edu.in', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Bootstrap Replay',
+    path: '/bootstrap_lock/singleton',
+    operation: 'update',
+    payload: { superAdminCreated: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Ghost Field Injection',
+    path: '/role_requests/req_1',
+    operation: 'create',
+    payload: { userId: 'buyer_1', requestedRole: 'admin', justification: 'Need access', status: 'pending', autoApprove: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Cross-Buyer Order Read',
+    path: '/orders/order_of_buyer_2',
+    operation: 'get',
+    payload: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Fake Payment Tampering',
+    path: '/payment_records/pay_1',
+    operation: 'create',
+    payload: { orderId: 'o1', buyerId: 'buyer_1', paymentMethod: 'demo_upi', isDemo: false, amount: -50 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Seller Direct Stock Injection',
+    path: '/products/prod_1',
+    operation: 'create',
+    payload: { sku: 'FAKE-1', name: 'Injected', availableQuantity: 99 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Pending Volunteer Hijack',
+    path: '/delivery_assignments/del_1',
+    operation: 'update',
+    payload: { status: 'Delivered' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Unverified Email Write',
+    path: '/seller_submissions/sub_1',
+    operation: 'create',
+    payload: { sellerId: 'unverified_uid', productName: 'Multimeter' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Invoice Deletion',
+    path: '/invoices/inv_1',
+    operation: 'delete',
+    payload: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Oversized ID Poisoning',
+    path: `/products/${'x'.repeat(300)}`,
+    operation: 'create',
+    payload: {},
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Audit Log Deletion',
+    path: '/audit_logs/log_1',
+    operation: 'delete',
+    payload: null,
+    expected: 'PERMISSION_DENIED',
+  },
+];

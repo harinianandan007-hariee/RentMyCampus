@@ -1,0 +1,964 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ============================================================
+    // GLOBAL HARDENED HELPERS
+    // ============================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedOwnerEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'harinianandan007@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || isBootstrappedOwnerEmail()
+      );
+    }
+
+    function isActiveVolunteer() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/volunteers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/volunteers/$(request.auth.uid)).data.isActive == true;
+    }
+
+    // ============================================================
+    // VALIDATION BLUEPRINTS
+    // ============================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'status', 'emailVerified', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'registerNumber', 'phone', 'collegeId', 'department', 'yearOfStudy', 'hostelOrBlock', 'role', 'status', 'emailVerified', 'createdAt', 'updatedAt', 'lastLoginAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && (!('registerNumber' in data) || data.registerNumber == null || (data.registerNumber is string && data.registerNumber.size() >= 3 && data.registerNumber.size() <= 40 && data.registerNumber.matches('^[A-Z0-9][A-Z0-9_\\-]{2,39}$')))
+        && (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 25))
+        && (!('collegeId' in data) || data.collegeId == null || (data.collegeId is string && data.collegeId.size() <= 40))
+        && (!('department' in data) || data.department == null || (data.department is string && data.department.size() <= 60))
+        && (!('yearOfStudy' in data) || data.yearOfStudy == null || (data.yearOfStudy is string && data.yearOfStudy.size() <= 40))
+        && (!('hostelOrBlock' in data) || data.hostelOrBlock == null || (data.hostelOrBlock is string && data.hostelOrBlock.size() <= 80))
+        && data.role in ['buyer', 'seller', 'volunteer', 'admin', 'super_admin']
+        && data.status in ['pending_verification', 'pending_approval', 'active', 'suspended', 'rejected']
+        && data.emailVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegisterNumberDoc(data) {
+      return data.keys().hasAll(['registerNumber', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['registerNumber', 'uid', 'createdAt'])
+        && data.registerNumber is string
+        && data.registerNumber.size() >= 3
+        && data.registerNumber.size() <= 40
+        && data.registerNumber.matches('^[A-Z0-9][A-Z0-9_\\-]{2,39}$')
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuthRegIndex(data) {
+      return data.keys().hasAll(['uid', 'sealedPayload', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'sealedPayload', 'createdAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.sealedPayload is string
+        && data.sealedPayload.size() >= 20
+        && data.sealedPayload.size() <= 1024
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoleRequest(data) {
+      return data.keys().hasAll(['userId', 'requestedRole', 'justification', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userEmail', 'userName', 'requestedRole', 'justification', 'status', 'reviewedBy', 'reviewedAt', 'decisionNotes', 'createdAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.requestedRole == 'admin'
+        && data.justification is string && data.justification.size() >= 3 && data.justification.size() <= 600
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['slug', 'name', 'sectionNumber', 'isStationery', 'displayOrder', 'isActive', 'createdAt'])
+        && data.keys().hasOnly(['slug', 'name', 'sectionNumber', 'description', 'isStationery', 'displayOrder', 'isActive', 'createdAt'])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.sectionNumber is int
+        && data.isStationery is bool
+        && data.displayOrder is int
+        && data.isActive is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku', 'name', 'categoryId', 'classification', 'isActive', 'isArchived', 'totalQuantity', 'availableQuantity', 'createdAt', 'updatedAt'])
+        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1500))
+        && data.categoryId is string && data.categoryId.size() <= 128
+        && data.classification in ['rental_equipment', 'purchase_stationery', 'hybrid', 'combo_kit', 'pending_classification']
+        && data.isActive is bool
+        && data.isArchived is bool
+        && data.totalQuantity is int && data.totalQuantity >= 0
+        && data.availableQuantity is int && data.availableQuantity >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCart(data) {
+      return data.keys().hasAll(['userId', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'items', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.items is list && data.items.size() <= 50
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderNumber', 'buyerId', 'orderType', 'status', 'deliveryMethod', 'deliveryFee', 'totalPayable', 'createdAt', 'updatedAt'])
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 60
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.orderType in ['rental', 'purchase', 'mixed', 'printing']
+        && data.status in ['confirmed', 'preparing', 'ready_for_collection', 'out_for_delivery', 'delivered', 'completed', 'cancellation_requested', 'modification_requested', 'cancelled']
+        && data.deliveryMethod in ['classroom_delivery', 'takeaway']
+        && data.deliveryFee == 0
+        && data.totalPayable is number && data.totalPayable >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRentalBooking(data) {
+      return data.keys().hasAll(['orderId', 'buyerId', 'productId', 'quantity', 'startDate', 'endDate', 'rentalDays', 'dailyRate', 'rentalCharge', 'depositAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.productId is string && data.productId.size() <= 128
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 100
+        && data.startDate is string && data.startDate.size() == 10
+        && data.endDate is string && data.endDate.size() == 10
+        && data.rentalDays is int && data.rentalDays > 0
+        && data.dailyRate is number && data.dailyRate >= 0
+        && data.rentalCharge is number && data.rentalCharge >= 0
+        && data.depositAmount is number && data.depositAmount >= 0
+        && data.status in ['reserved', 'active', 'return_requested', 'returned', 'overdue', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll(['orderId', 'buyerId', 'paymentMethod', 'isDemo', 'demoLabel', 'referenceCode', 'receiptNumber', 'amount', 'status', 'paidAt'])
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.paymentMethod == 'demo_upi'
+        && data.isDemo == true
+        && data.demoLabel is string && data.demoLabel.size() <= 120
+        && data.referenceCode is string && data.referenceCode.size() <= 80
+        && data.receiptNumber is string && data.receiptNumber.size() <= 80
+        && data.amount is number && data.amount >= 0
+        && data.status in ['demo_paid', 'refunded', 'cancelled']
+        && data.paidAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['invoiceNumber', 'receiptNumber', 'orderId', 'buyerId', 'totalAmount', 'deliveryFee', 'issuedAt'])
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 80
+        && data.receiptNumber is string && data.receiptNumber.size() <= 80
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.deliveryFee == 0
+        && data.issuedAt is timestamp;
+    }
+
+    function isValidSellerSubmission(data) {
+      return data.keys().hasAll(['sellerId', 'productName', 'itemCondition', 'quantity', 'expectedSellingPrice', 'status', 'createdAt', 'updatedAt'])
+        && data.sellerId is string && data.sellerId.size() <= 128
+        && data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 160
+        && data.itemCondition in ['Like New', 'Good', 'Fair', 'Used - Working']
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 500
+        && data.expectedSellingPrice is number && data.expectedSellingPrice >= 0
+        && data.status in ['Pending Review', 'Approved for Inspection', 'Rejected', 'Purchase Accepted', 'Purchase Completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrintRequest(data) {
+      return data.keys().hasAll(['requestNumber', 'buyerId', 'title', 'pageCount', 'copies', 'calculatedPrice', 'pdfStoragePath', 'status', 'createdAt', 'updatedAt'])
+        && data.requestNumber is string && data.requestNumber.size() <= 60
+        && data.buyerId is string && data.buyerId.size() <= 128
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.pageCount is int && data.pageCount > 0 && data.pageCount <= 2000
+        && data.copies is int && data.copies > 0 && data.copies <= 100
+        && data.calculatedPrice is number && data.calculatedPrice >= 0
+        && data.pdfStoragePath is string && data.pdfStoragePath.size() <= 300
+        && data.status in ['submitted', 'reviewing', 'printing', 'binding', 'ready', 'out_for_delivery', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVolunteerApp(data) {
+      return data.keys().hasAll(['userId', 'department', 'yearOfStudy', 'phone', 'motivation', 'status', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 60
+        && data.yearOfStudy is string && data.yearOfStudy.size() >= 2 && data.yearOfStudy.size() <= 40
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25
+        && data.motivation is string && data.motivation.size() >= 5 && data.motivation.size() <= 600
+        && data.status in ['pending', 'approved', 'rejected', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryAssignment(data) {
+      return data.keys().hasAll(['taskType', 'classroomDestination', 'status', 'assignedAt', 'updatedAt'])
+        && data.taskType in ['delivery', 'return_collection']
+        && (!('volunteerId' in data) || data.volunteerId == null || (data.volunteerId is string && data.volunteerId.size() >= 1 && data.volunteerId.size() <= 128))
+        && (!('volunteerName' in data) || data.volunteerName == null || (data.volunteerName is string && data.volunteerName.size() <= 120))
+        && (!('volunteerPhone' in data) || data.volunteerPhone == null || (data.volunteerPhone is string && data.volunteerPhone.size() <= 25))
+        && (!('volunteerDepartment' in data) || data.volunteerDepartment == null || (data.volunteerDepartment is string && data.volunteerDepartment.size() <= 60))
+        && (!('buyerId' in data) || data.buyerId == null || (data.buyerId is string && data.buyerId.size() <= 128))
+        && (!('orderId' in data) || data.orderId == null || (data.orderId is string && data.orderId.size() <= 128))
+        && (!('orderNumber' in data) || data.orderNumber == null || (data.orderNumber is string && data.orderNumber.size() <= 60))
+        && (!('pickupLocation' in data) || data.pickupLocation == null || (data.pickupLocation is string && data.pickupLocation.size() <= 160))
+        && (!('buyerNameMasked' in data) || data.buyerNameMasked == null || (data.buyerNameMasked is string && data.buyerNameMasked.size() <= 120))
+        && (!('itemsSummary' in data) || data.itemsSummary == null || (data.itemsSummary is string && data.itemsSummary.size() <= 400))
+        && (!('orderTotal' in data) || data.orderTotal == null || (data.orderTotal is number && data.orderTotal >= 0))
+        && (!('issueNotes' in data) || data.issueNotes == null || (data.issueNotes is string && data.issueNotes.size() <= 600))
+        && (!('handedOverTo' in data) || data.handedOverTo == null || (data.handedOverTo is string && data.handedOverTo.size() <= 120))
+        && (!('confirmationNote' in data) || data.confirmationNote == null || (data.confirmationNote is string && data.confirmationNote.size() <= 600))
+        && data.classroomDestination is string && data.classroomDestination.size() >= 2 && data.classroomDestination.size() <= 160
+        && data.status in ['Open', 'Assigned', 'Accepted', 'Picked Up', 'Out for Delivery', 'Delivered', 'Failed / Issue Reported', 'Reassigned']
+        && data.assignedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'body', 'isRead', 'createdAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 600
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'targetRoles', 'isPublished', 'createdAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1500
+        && data.targetRoles is list && data.targetRoles.size() >= 1 && data.targetRoles.size() <= 10
+        && data.isPublished is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRentalAvailability(data) {
+      return data.keys().hasAll(['productId', 'orderId', 'bookingId', 'buyerId', 'quantity', 'startDate', 'endDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'orderId', 'bookingId', 'buyerId', 'quantity', 'startDate', 'endDate', 'status', 'createdAt', 'updatedAt'])
+        && data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128
+        && data.bookingId is string && data.bookingId.size() >= 1 && data.bookingId.size() <= 128
+        && data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 100
+        && data.startDate is string && data.startDate.size() == 10
+        && data.endDate is string && data.endDate.size() == 10
+        && data.status in ['reserved', 'active', 'return_requested', 'returned', 'overdue', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductReview(data) {
+      return data.keys().hasAll(['productId', 'productName', 'sku', 'buyerId', 'buyerName', 'rating', 'title', 'comment', 'isVisible', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'productName', 'sku', 'buyerId', 'buyerName', 'rating', 'title', 'comment', 'isVisible', 'adminReply', 'createdAt', 'updatedAt'])
+        && data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128
+        && data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 160
+        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40
+        && data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 120
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 800
+        && data.isVisible is bool
+        && (!('adminReply' in data) || data.adminReply == null || (data.adminReply is string && data.adminReply.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ============================================================
+    // COLLECTION RULES
+    // ============================================================
+
+    // Connectivity probe doc
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Users (PII strict isolation: owner or Admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().role in ['buyer', 'seller']
+        && incoming().status in ['pending_verification', 'active']
+        && (incoming().status != 'active' || request.auth.token.email_verified == true)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'collegeId', 'department', 'yearOfStudy', 'hostelOrBlock', 'emailVerified', 'status', 'lastLoginAt', 'updatedAt'])
+            && (incoming().status == existing().status || (existing().status == 'pending_verification' && incoming().status == 'active' && request.auth.token.email_verified == true))
+          )
+        );
+
+      match /activity_history/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(activityId)
+          && (isOwner(userId) || isAdmin())
+          && incoming().createdAt == request.time;
+      }
+    }
+
+    // Unique Register Number ownership registry (isolated to owner or Admin; zero public access)
+    match /register_numbers/{regNo} {
+      allow get: if isValidId(regNo) && (isAdmin() || (isSignedIn() && (resource == null || existing().uid == request.auth.uid)));
+      allow list: if isAdmin();
+      allow create: if isValidId(regNo)
+        && isSignedIn()
+        && isValidRegisterNumberDoc(incoming())
+        && incoming().uid == request.auth.uid
+        && regNo == incoming().registerNumber
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Non-enumerable HMAC-keyed & AES-256-GCM sealed lookup index for trusted server auth
+    match /auth_reg_index/{indexId} {
+      allow get: if isValidId(indexId) && indexId.size() == 64 && indexId.matches('^[a-f0-9]{64}$');
+      allow list: if false;
+      allow create: if isValidId(indexId)
+        && indexId.size() == 64
+        && indexId.matches('^[a-f0-9]{64}$')
+        && isSignedIn()
+        && isValidAuthRegIndex(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Trusted Admin Registry & Single-Use Super Admin Bootstrap Lock
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && incoming().uid == userId
+        && incoming().role in ['admin', 'super_admin']
+        && incoming().createdAt == request.time
+        && (
+          (isBootstrappedOwnerEmail() && userId == request.auth.uid && !exists(/databases/$(database)/documents/bootstrap_lock/singleton))
+          || isAdmin()
+        );
+      allow update, delete: if isAdmin() && userId != request.auth.uid;
+    }
+
+    match /bootstrap_lock/{lockId} {
+      allow get: if lockId == 'singleton';
+      allow create: if lockId == 'singleton'
+        && isBootstrappedOwnerEmail()
+        && !exists(/databases/$(database)/documents/bootstrap_lock/singleton)
+        && incoming().superAdminCreated == true
+        && incoming().superAdminUserId == request.auth.uid
+        && incoming().completedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Role Requests & Account Approvals
+    match /role_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidRoleRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(requestId) && isAdmin() && isValidRoleRequest(incoming());
+    }
+
+    match /account_approvals/{approvalId} {
+      allow get: if isValidId(approvalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(approvalId)
+        && (isAdmin() || (isBootstrappedOwnerEmail() && incoming().approvalType == 'super_admin_bootstrap'))
+        && incoming().createdAt == request.time;
+    }
+
+    // Catalogue Categories & Products
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableQuantity', 'reservedQuantity', 'rentedQuantity', 'soldQuantity', 'totalQuantity', 'updatedAt'])
+            && incoming().availableQuantity >= 0
+            && incoming().availableQuantity <= existing().availableQuantity
+            && incoming().reservedQuantity >= existing().reservedQuantity
+            && (!('rentedQuantity' in incoming()) || !('rentedQuantity' in existing()) || incoming().rentedQuantity >= existing().rentedQuantity)
+            && (!('soldQuantity' in incoming()) || !('soldQuantity' in existing()) || incoming().soldQuantity >= existing().soldQuantity)
+            && incoming().totalQuantity >= 0
+            && incoming().totalQuantity <= existing().totalQuantity
+          )
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+
+      match /price_history/{historyId} {
+        allow get, list: if true;
+        allow create: if isValidId(productId) && isValidId(historyId) && isAdmin() && incoming().createdAt == request.time;
+      }
+    }
+
+    match /physical_assets/{assetId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /stock_movements/{movementId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(movementId)
+        && isVerifiedUser()
+        && incoming().performedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().movementType in ['reservation', 'checkout_sale']);
+    }
+
+    // Buyer Carts, Wishlists, Stock Notifications
+    match /carts/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidCart(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /wishlists/{wishlistId} {
+      allow get: if isValidId(wishlistId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(wishlistId)
+        && isVerifiedUser()
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(wishlistId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /stock_notifications/{subId} {
+      allow get: if isValidId(subId) && (isAdmin() || (isSignedIn() && (resource == null || existing().userId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(subId)
+        && isVerifiedUser()
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(subId) && isAdmin();
+      allow delete: if isValidId(subId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // Orders, Rentals, Deposits, Demo Payments, Invoices
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin()
+        || (isSignedIn() && existing().buyerId == request.auth.uid)
+        || (
+          isActiveVolunteer()
+          && exists(/databases/$(database)/documents/delivery_assignments/$(orderId))
+          && (
+            get(/databases/$(database)/documents/delivery_assignments/$(orderId)).data.volunteerId == request.auth.uid
+            || get(/databases/$(database)/documents/delivery_assignments/$(orderId)).data.status == 'Open'
+          )
+        )
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'confirmed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && !(existing().status in ['cancelled', 'completed', 'delivered'])
+            && incoming().status in ['cancellation_requested', 'modification_requested']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'modificationRequestNotes', 'updatedAt'])
+          )
+          || (
+            isActiveVolunteer()
+            && !(existing().status in ['cancelled', 'completed', 'delivered'])
+            && incoming().status in ['preparing', 'ready_for_collection', 'out_for_delivery', 'delivered']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedVolunteerId', 'assignedVolunteerName', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/delivery_assignments/$(orderId)).data.volunteerId == request.auth.uid
+          )
+        );
+
+      match /status_history/{historyId} {
+        allow get: if isValidId(orderId) && isValidId(historyId) && (isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid));
+        allow list: if isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid);
+        allow create: if isValidId(orderId) && isValidId(historyId)
+          && isVerifiedUser()
+          && incoming().createdAt == request.time
+          && (
+            isAdmin()
+            || getAfter(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid
+            || (isActiveVolunteer() && getAfter(/databases/$(database)/documents/delivery_assignments/$(orderId)).data.volunteerId == request.auth.uid)
+          );
+      }
+    }
+
+    match /rental_bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || (isSignedIn() && existing().buyerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidRentalBooking(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'reserved'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isValidRentalBooking(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && existing().status in ['reserved', 'active', 'overdue']
+            && incoming().status == 'return_requested'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      match /status_history/{historyId} {
+        allow get: if isValidId(bookingId) && isValidId(historyId) && (isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/rental_bookings/$(bookingId)).data.buyerId == request.auth.uid));
+        allow list: if isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/rental_bookings/$(bookingId)).data.buyerId == request.auth.uid);
+        allow create: if isValidId(bookingId) && isValidId(historyId)
+          && isVerifiedUser()
+          && incoming().createdAt == request.time
+          && (isAdmin() || getAfter(/databases/$(database)/documents/rental_bookings/$(bookingId)).data.buyerId == request.auth.uid);
+      }
+    }
+
+    match /rental_availability/{lockId} {
+      allow get: if isValidId(lockId);
+      allow list: if true;
+      allow create: if isValidId(lockId)
+        && isVerifiedUser()
+        && isValidRentalAvailability(incoming())
+        && incoming().bookingId == lockId
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'reserved'
+        && getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.buyerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(lockId)
+        && isValidRentalAvailability(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().productId == existing().productId
+        && incoming().orderId == existing().orderId
+        && incoming().bookingId == existing().bookingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && existing().status in ['reserved', 'active', 'overdue']
+            && incoming().status == 'return_requested'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+    }
+
+    match /product_reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        isAdmin()
+        || (resource != null && existing().isVisible == true)
+        || (isSignedIn() && (resource == null || existing().buyerId == request.auth.uid))
+      );
+      allow list: if isAdmin()
+        || resource.data.isVisible == true
+        || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidProductReview(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().isVisible == true
+        && (!('adminReply' in incoming()) || incoming().adminReply == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isValidProductReview(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && incoming().isVisible == existing().isVisible
+            && (!('adminReply' in incoming()) || incoming().adminReply == existing().adminReply)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'title', 'comment', 'buyerName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerifiedUser() && existing().buyerId == request.auth.uid));
+    }
+
+    match /deposit_transactions/{txnId} {
+      allow get: if isValidId(txnId) && (isAdmin() || (isSignedIn() && existing().buyerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(txnId)
+        && isVerifiedUser()
+        && incoming().createdAt == request.time
+        && (isAdmin() || (incoming().buyerId == request.auth.uid && incoming().transactionType == 'collected_demo'));
+    }
+
+    match /payment_records/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().buyerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(paymentId)
+        && isVerifiedUser()
+        && isValidPaymentRecord(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'demo_paid'
+        && incoming().paidAt == request.time;
+      allow update: if isValidId(paymentId)
+        && isValidPaymentRecord(incoming())
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && (!('receiptStoragePath' in existing()) || existing().receiptStoragePath == null)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['receiptStoragePath', 'receiptUrl'])
+          )
+        );
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (isAdmin() || (isSignedIn() && existing().buyerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(invoiceId)
+        && isVerifiedUser()
+        && isValidInvoice(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().issuedAt == request.time;
+      allow update: if isValidId(invoiceId)
+        && isValidInvoice(incoming())
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && existing().buyerId == request.auth.uid
+            && (!('pdfStoragePath' in existing()) || existing().pdfStoragePath == null)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pdfStoragePath', 'pdfUrl'])
+          )
+        );
+    }
+
+    // Seller Submissions
+    match /seller_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.sellerId == request.auth.uid);
+      allow create: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidSellerSubmission(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'Pending Review'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(submissionId)
+        && isAdmin()
+        && isValidSellerSubmission(incoming())
+        && incoming().updatedAt == request.time;
+    }
+
+    // Printing & Binding Requests
+    match /print_requests/{printRequestId} {
+      allow get: if isValidId(printRequestId) && (isAdmin() || (isSignedIn() && existing().buyerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(printRequestId)
+        && isVerifiedUser()
+        && isValidPrintRequest(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(printRequestId)
+        && isAdmin()
+        && isValidPrintRequest(incoming())
+        && incoming().updatedAt == request.time;
+    }
+
+    // Volunteers & Delivery Assignments
+    match /volunteer_applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(applicationId)
+        && isVerifiedUser()
+        && isValidVolunteerApp(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(applicationId)
+        && isAdmin()
+        && isValidVolunteerApp(incoming())
+        && incoming().updatedAt == request.time;
+    }
+
+    match /volunteers/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin();
+      allow update: if isValidId(userId) && (
+        isAdmin()
+        || (
+          isOwner(userId)
+          && isActiveVolunteer()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalDeliveries', 'updatedAt'])
+          && incoming().totalDeliveries is int
+          && ((!('totalDeliveries' in existing()) || existing().totalDeliveries == null)
+            ? incoming().totalDeliveries == 1
+            : incoming().totalDeliveries == existing().totalDeliveries + 1)
+          && incoming().updatedAt == request.time
+        )
+      );
+    }
+
+    match /delivery_assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId)
+        && (
+          isAdmin()
+          || (
+            isActiveVolunteer()
+            && (
+              existing().volunteerId == request.auth.uid
+              || (existing().status == 'Open' && (!('volunteerId' in existing()) || existing().volunteerId == null))
+            )
+          )
+          || (isSignedIn() && existing().buyerId == request.auth.uid)
+        );
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.status == 'Open')
+        || (isSignedIn() && resource.data.volunteerId == request.auth.uid)
+        || (isSignedIn() && resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(assignmentId)
+        && isValidDeliveryAssignment(incoming())
+        && incoming().assignedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && incoming().taskType == 'delivery'
+            && incoming().status == 'Open'
+            && incoming().volunteerId == null
+            && incoming().buyerId == request.auth.uid
+            && incoming().orderId == assignmentId
+            && getAfter(/databases/$(database)/documents/orders/$(assignmentId)).data.buyerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/orders/$(assignmentId)).data.deliveryMethod == 'classroom_delivery'
+          )
+        );
+      allow update: if isValidId(assignmentId)
+        && isValidDeliveryAssignment(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isActiveVolunteer()
+            && existing().status == 'Open'
+            && (!('volunteerId' in existing()) || existing().volunteerId == null)
+            && incoming().status == 'Accepted'
+            && incoming().volunteerId == request.auth.uid
+            && (!('buyerId' in existing()) || incoming().buyerId == existing().buyerId)
+            && (!('orderId' in existing()) || incoming().orderId == existing().orderId)
+            && incoming().taskType == existing().taskType
+            && incoming().assignedAt == existing().assignedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'volunteerId',
+              'volunteerName',
+              'volunteerPhone',
+              'volunteerDepartment',
+              'acceptedAt',
+              'updatedAt'
+            ])
+          )
+          || (
+            isActiveVolunteer()
+            && existing().volunteerId == request.auth.uid
+            && !(existing().status in ['Delivered', 'Reassigned'])
+            && incoming().volunteerId == existing().volunteerId
+            && incoming().buyerId == existing().buyerId
+            && incoming().orderId == existing().orderId
+            && incoming().taskType == existing().taskType
+            && incoming().assignedAt == existing().assignedAt
+            && (
+              (existing().status == 'Assigned' && incoming().status in ['Accepted', 'Picked Up', 'Out for Delivery', 'Delivered', 'Failed / Issue Reported'])
+              || (existing().status == 'Accepted' && incoming().status in ['Picked Up', 'Out for Delivery', 'Delivered', 'Failed / Issue Reported'])
+              || (existing().status == 'Picked Up' && incoming().status in ['Out for Delivery', 'Delivered', 'Failed / Issue Reported'])
+              || (existing().status == 'Out for Delivery' && incoming().status in ['Delivered', 'Failed / Issue Reported'])
+              || (existing().status == 'Failed / Issue Reported' && incoming().status in ['Picked Up', 'Out for Delivery', 'Delivered'])
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'issueNotes',
+              'handedOverTo',
+              'confirmationNote',
+              'acceptedAt',
+              'pickedUpAt',
+              'outForDeliveryAt',
+              'deliveredAt',
+              'updatedAt'
+            ])
+          )
+        );
+
+      match /status_history/{historyId} {
+        allow get: if isValidId(assignmentId) && isValidId(historyId) && (
+          isAdmin()
+          || (isActiveVolunteer() && get(/databases/$(database)/documents/delivery_assignments/$(assignmentId)).data.volunteerId == request.auth.uid)
+          || (isSignedIn() && get(/databases/$(database)/documents/delivery_assignments/$(assignmentId)).data.buyerId == request.auth.uid)
+        );
+        allow list: if isAdmin()
+          || (isActiveVolunteer() && get(/databases/$(database)/documents/delivery_assignments/$(assignmentId)).data.volunteerId == request.auth.uid)
+          || (isSignedIn() && get(/databases/$(database)/documents/delivery_assignments/$(assignmentId)).data.buyerId == request.auth.uid);
+        allow create: if isValidId(assignmentId)
+          && isValidId(historyId)
+          && incoming().createdAt == request.time
+          && (
+            isAdmin()
+            || (isActiveVolunteer() && getAfter(/databases/$(database)/documents/delivery_assignments/$(assignmentId)).data.volunteerId == request.auth.uid)
+          );
+      }
+    }
+
+    // Notifications, Announcements, Audit Logs, System Settings, Import Batches
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || incoming().userId == request.auth.uid
+          || (
+            isActiveVolunteer()
+            && incoming().category == 'delivery'
+            && incoming().referenceType == 'delivery_assignment'
+            && isValidId(incoming().referenceId)
+            && getAfter(/databases/$(database)/documents/delivery_assignments/$(incoming().referenceId)).data.volunteerId == request.auth.uid
+            && incoming().userId == getAfter(/databases/$(database)/documents/delivery_assignments/$(incoming().referenceId)).data.buyerId
+          )
+        );
+      allow update: if isValidId(notificationId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readAt']);
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isSignedIn() || isAdmin();
+      allow create: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    match /system_settings/{settingId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(settingId) && isAdmin();
+    }
+
+    match /import_batches/{batchId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(batchId) && isAdmin() && incoming().createdAt == request.time;
+    }
+  }
+}

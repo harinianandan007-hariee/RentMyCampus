@@ -1,0 +1,5 @@
+{
+  "indexes": [],
+  "fieldOverrides": [],
+  "notes": "RentMyCampus queries are intentionally structured as single-field equality queries or admin full-collection snapshots (sorted in-memory) so zero manual composite indexes are required across Firestore Enterprise Edition."
+}

@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and portal role metadata for RentMyCampus MSAJCE.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "registerNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9][A-Z0-9_-]{2,39}$" },
+        "phone": { "type": "string", "maxLength": 25 },
+        "collegeId": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 60 },
+        "yearOfStudy": { "type": "string", "maxLength": 40 },
+        "hostelOrBlock": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["buyer", "seller", "volunteer", "admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["pending_verification", "pending_approval", "active", "suspended", "rejected"] },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "status", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "RegisterNumberRecord": {
+      "title": "RegisterNumberRecord",
+      "description": "Unique normalized Register Number ownership record enforcing one account per student Register Number.",
+      "type": "object",
+      "properties": {
+        "registerNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9][A-Z0-9_-]{2,39}$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registerNumber", "uid", "createdAt"]
+    },
+    "AuthRegisterIndex": {
+      "title": "AuthRegisterIndex",
+      "description": "HMAC-keyed, AES-256-GCM encrypted Register Number authentication lookup entry decrypted exclusively by the trusted server backend.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sealedPayload": { "type": "string", "minLength": 20, "maxLength": 1024 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "sealedPayload", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server/bootstrap-controlled Admin authorization document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "BootstrapLock": {
+      "title": "BootstrapLock",
+      "description": "Singleton document ensuring first Super Admin setup runs exactly once.",
+      "type": "object",
+      "properties": {
+        "superAdminCreated": { "type": "boolean" },
+        "superAdminUserId": { "type": "string", "maxLength": 128 },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["superAdminCreated", "superAdminUserId", "completedAt"]
+    },
+    "RoleRequest": {
+      "title": "RoleRequest",
+      "description": "User request for elevated Admin access pending Admin approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "requestedRole": { "type": "string", "enum": ["admin"] },
+        "justification": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "decisionNotes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "requestedRole", "justification", "status", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Official RentMyCampus catalogue category (19 sections).",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "sectionNumber": { "type": "integer" },
+        "description": { "type": "string", "maxLength": 400 },
+        "isStationery": { "type": "boolean" },
+        "displayOrder": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "name", "sectionNumber", "isStationery", "displayOrder", "isActive", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Official RentMyCampus product, stationery item, or combo kit with live inventory & current pricing.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "slug": { "type": "string", "maxLength": 140 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 120 },
+        "classification": { "type": "string", "enum": ["rental_equipment", "purchase_stationery", "hybrid", "combo_kit", "pending_classification"] },
+        "isActive": { "type": "boolean" },
+        "isArchived": { "type": "boolean" },
+        "isRentalEligible": { "type": "boolean" },
+        "isPurchaseEligible": { "type": "boolean" },
+        "isStationery": { "type": "boolean" },
+        "dailyRentalPrice": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "comboKitPrice": { "type": "number" },
+        "trackingMode": { "type": "string", "enum": ["asset_tracked", "quantity_based"] },
+        "totalQuantity": { "type": "integer" },
+        "availableQuantity": { "type": "integer" },
+        "rentedQuantity": { "type": "integer" },
+        "soldQuantity": { "type": "integer" },
+        "reservedQuantity": { "type": "integer" },
+        "damagedQuantity": { "type": "integer" },
+        "unavailableQuantity": { "type": "integer" },
+        "reorderLevel": { "type": "integer" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "comboKitNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "categoryId", "classification", "isActive", "isArchived", "availableQuantity", "totalQuantity", "createdAt", "updatedAt"]
+    },
+    "Cart": {
+      "title": "Cart",
+      "description": "Persistent shopping cart owned by a single buyer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "items", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Buyer order for rentals, stationery, combo kits, or printing.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 50 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "buyerEmail": { "type": "string", "maxLength": 200 },
+        "orderType": { "type": "string", "enum": ["rental", "purchase", "mixed", "printing"] },
+        "status": { "type": "string", "enum": ["confirmed", "preparing", "ready_for_collection", "out_for_delivery", "delivered", "completed", "cancellation_requested", "modification_requested", "cancelled"] },
+        "deliveryMethod": { "type": "string", "enum": ["classroom_delivery", "takeaway"] },
+        "deliveryFee": { "type": "number" },
+        "totalPayable": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "buyerId", "orderType", "status", "deliveryMethod", "deliveryFee", "totalPayable", "createdAt", "updatedAt"]
+    },
+    "RentalBooking": {
+      "title": "RentalBooking",
+      "description": "Equipment rental booking with daily rate, dates, and deposit tracking.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "quantity": { "type": "integer" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "rentalDays": { "type": "integer" },
+        "dailyRate": { "type": "number" },
+        "rentalCharge": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["reserved", "active", "return_requested", "returned", "overdue", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "buyerId", "productId", "quantity", "startDate", "endDate", "rentalDays", "dailyRate", "rentalCharge", "depositAmount", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Simulated Demo UPI payment transaction stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["demo_upi"] },
+        "isDemo": { "type": "boolean" },
+        "demoLabel": { "type": "string", "maxLength": 120 },
+        "referenceCode": { "type": "string", "maxLength": 80 },
+        "receiptNumber": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["demo_paid", "refunded", "cancelled"] },
+        "paidAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "buyerId", "paymentMethod", "isDemo", "referenceCode", "receiptNumber", "amount", "status", "paidAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Immutable invoice & PDF receipt metadata.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "receiptNumber": { "type": "string", "maxLength": 80 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "totalAmount": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "pdfStoragePath": { "type": "string", "maxLength": 300 },
+        "pdfUrl": { "type": "string", "maxLength": 800 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "receiptNumber", "orderId", "buyerId", "totalAmount", "deliveryFee", "issuedAt"]
+    },
+    "SellerSubmission": {
+      "title": "SellerSubmission",
+      "description": "Seller equipment submission for RentMyCampus inspection & acquisition.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "itemCondition": { "type": "string", "enum": ["Like New", "Good", "Fair", "Used - Working"] },
+        "quantity": { "type": "integer" },
+        "expectedSellingPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending Review", "Approved for Inspection", "Rejected", "Purchase Accepted", "Purchase Completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "productName", "itemCondition", "quantity", "expectedSellingPrice", "status", "createdAt", "updatedAt"]
+    },
+    "PrintRequest": {
+      "title": "PrintRequest",
+      "description": "Student PDF printing and binding order.",
+      "type": "object",
+      "properties": {
+        "requestNumber": { "type": "string", "maxLength": 60 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "pageCount": { "type": "integer" },
+        "copies": { "type": "integer" },
+        "calculatedPrice": { "type": "number" },
+        "pdfStoragePath": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["submitted", "reviewing", "printing", "binding", "ready", "out_for_delivery", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestNumber", "buyerId", "title", "pageCount", "copies", "calculatedPrice", "pdfStoragePath", "status", "createdAt", "updatedAt"]
+    },
+    "VolunteerApplication": {
+      "title": "VolunteerApplication",
+      "description": "Student volunteer application awaiting Admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "department": { "type": "string", "maxLength": 60 },
+        "yearOfStudy": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "motivation": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "department", "yearOfStudy", "phone", "motivation", "status", "createdAt", "updatedAt"]
+    },
+    "DeliveryAssignment": {
+      "title": "DeliveryAssignment",
+      "description": "Classroom delivery or rental return collection task available in the open volunteer dispatch pool or claimed by an active volunteer.",
+      "type": "object",
+      "properties": {
+        "taskType": { "type": "string", "enum": ["delivery", "return_collection"] },
+        "volunteerId": { "type": ["string", "null"], "maxLength": 128 },
+        "volunteerName": { "type": ["string", "null"], "maxLength": 120 },
+        "volunteerPhone": { "type": ["string", "null"], "maxLength": 25 },
+        "volunteerDepartment": { "type": ["string", "null"], "maxLength": 60 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "classroomDestination": { "type": "string", "maxLength": 160 },
+        "itemsSummary": { "type": ["string", "null"], "maxLength": 400 },
+        "orderTotal": { "type": ["number", "null"] },
+        "status": { "type": "string", "enum": ["Open", "Assigned", "Accepted", "Picked Up", "Out for Delivery", "Delivered", "Failed / Issue Reported", "Reassigned"] },
+        "assignedAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": ["string", "null"], "format": "date-time" },
+        "pickedUpAt": { "type": ["string", "null"], "format": "date-time" },
+        "outForDeliveryAt": { "type": ["string", "null"], "format": "date-time" },
+        "deliveredAt": { "type": ["string", "null"], "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskType", "classroomDestination", "status", "assignedAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification with read/unread state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 600 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "isRead", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin-published campus announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "targetRoles": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "targetRoles", "isPublished", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and security audit trail.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorRole", "action", "entityType", "createdAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Verified student product review and 1-5 star rating with optional admin moderation reply.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "isVisible": { "type": "boolean" },
+        "adminReply": { "type": ["string", "null"], "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "sku", "buyerId", "buyerName", "rating", "title", "comment", "isVisible", "createdAt", "updatedAt"]
+    },
+    "RentalAvailabilityLock": {
+      "title": "RentalAvailabilityLock",
+      "description": "Non-PII rental date-slot reservation record used for conflict-free availability checks.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "quantity": { "type": "integer" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["reserved", "active", "return_requested", "returned", "overdue", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "orderId", "bookingId", "buyerId", "quantity", "startDate", "endDate", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profile & PII isolated to owner and admins." },
+    "/users/{userId}/activity_history/{activityId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Per-user registration/login/status history." },
+    "/register_numbers/{regNo}": { "schema": { "$ref": "#/entities/RegisterNumberRecord" }, "description": "Unique normalized Register Number claim documents." },
+    "/auth_reg_index/{indexId}": { "schema": { "$ref": "#/entities/AuthRegisterIndex" }, "description": "Non-enumerable HMAC-keyed & AES-256-GCM encrypted lookup entries for trusted server auth." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Authorised Admin & Super Admin lookup registry." },
+    "/bootstrap_lock/{lockId}": { "schema": { "$ref": "#/entities/BootstrapLock" }, "description": "Singleton bootstrap lock preventing duplicate first Super Admin." },
+    "/role_requests/{requestId}": { "schema": { "$ref": "#/entities/RoleRequest" }, "description": "Admin role requests pending approval." },
+    "/account_approvals/{approvalId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Permanent approval/rejection decision records." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Official 19 RentMyCampus product categories." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Catalogue products, stationery, combo kits, and live inventory." },
+    "/products/{productId}/price_history/{historyId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable price change history per product." },
+    "/product_reviews/{reviewId}": { "schema": { "$ref": "#/entities/ProductReview" }, "description": "Student product reviews and 1-5 star ratings with moderation." },
+    "/physical_assets/{assetId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Serialized physical rental assets." },
+    "/stock_movements/{movementId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable stock movement audit trail." },
+    "/carts/{userId}": { "schema": { "$ref": "#/entities/Cart" }, "description": "Buyer persistent shopping cart." },
+    "/wishlists/{wishlistId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Buyer product wishlists." },
+    "/stock_notifications/{subId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Notify Me When Available subscriptions." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Buyer orders and fulfillment tracking." },
+    "/orders/{orderId}/status_history/{historyId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Order status change history." },
+    "/rental_bookings/{bookingId}": { "schema": { "$ref": "#/entities/RentalBooking" }, "description": "Equipment rental bookings and inspection outcomes." },
+    "/rental_bookings/{bookingId}/status_history/{historyId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Rental status, return, and collection history." },
+    "/rental_availability/{lockId}": { "schema": { "$ref": "#/entities/RentalAvailabilityLock" }, "description": "Non-PII rental date-slot locks for public date availability verification." },
+    "/deposit_transactions/{txnId}": { "schema": { "$ref": "#/entities/PaymentRecord" }, "description": "Security deposit held/refunded/deducted ledger." },
+    "/payment_records/{paymentId}": { "schema": { "$ref": "#/entities/PaymentRecord" }, "description": "Demo UPI payment records persisted in Firestore." },
+    "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Official invoices and downloadable PDF metadata." },
+    "/seller_submissions/{submissionId}": { "schema": { "$ref": "#/entities/SellerSubmission" }, "description": "Seller equipment submissions and RentMyCampus purchases." },
+    "/print_requests/{printRequestId}": { "schema": { "$ref": "#/entities/PrintRequest" }, "description": "Student PDF printing and binding requests." },
+    "/volunteer_applications/{applicationId}": { "schema": { "$ref": "#/entities/VolunteerApplication" }, "description": "Volunteer applications awaiting Admin approval." },
+    "/volunteers/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Approved active volunteer directory." },
+    "/delivery_assignments/{assignmentId}": { "schema": { "$ref": "#/entities/DeliveryAssignment" }, "description": "Classroom delivery and return collection assignments." },
+    "/delivery_assignments/{assignmentId}/status_history/{historyId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Delivery status history." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Database-backed user notifications." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Campus announcements published by Admin." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable Admin & security audit logs." },
+    "/system_settings/{settingId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Printing rates and ₹0 free delivery policy." },
+    "/import_batches/{batchId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Admin Excel/CSV import preview & execution records." },
+    "/test/{docId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Startup Firestore connectivity probe document." }
+  }
+}

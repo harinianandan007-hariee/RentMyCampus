@@ -1,0 +1,6 @@
+{
+  "name": "RentMyCampus — MSAJCE Campus Platform",
+  "description": "RentMyCampus for Mohamed Sathak A.J. College of Engineering (MSAJCE): campus equipment rentals, stationery, printing & binding, seller intake, and volunteer classroom delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
